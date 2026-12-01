@@ -1,0 +1,2 @@
+This is a small text file for testing static file serving.
+It's under 64KB so should be buffered entirely in memory.

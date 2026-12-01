@@ -1,0 +1,45 @@
+# Full-featured webserv configuration
+# Demonstrates all major features
+
+# Server 1: Main HTTP server
+[[server]]
+listen = "0.0.0.0:8080"
+timeout = 30
+
+# Static files route
+[[server.routes]]
+path = "/"
+root = "./www"
+index = "index.html"
+directory_listing = true
+methods = ["GET"]
+
+# File upload route
+[[server.routes]]
+path = "/upload"
+root = "./www"
+upload_dir = "./uploads"
+directory_listing = true
+methods = ["GET", "POST", "DELETE"]
+max_body_size = 10485760
+
+# CGI route for Python scripts
+[[server.routes]]
+path = "/cgi"
+root = "./cgi-bin"
+cgi_enabled = true
+cgi_extensions = [".py", ".sh"]
+methods = ["GET", "POST"]
+
+# Redirect route
+[[server.routes]]
+path = "/old"
+return = "301 /new"
+
+# Server 2: Alternative port
+[[server]]
+listen = "127.0.0.1:8081"
+
+[[server.routes]]
+path = "/"
+root = "./www-alt"

@@ -1,0 +1,18 @@
+# Webserv Configuration File
+# Simple test configuration
+
+max_connections = 100
+
+[[server]]
+listen = ["127.0.0.1:8080"]
+root = "www"
+index = "index.html"
+timeout = 60
+max_body_size = 1048576  # 1MB
+
+[[server.routes]]
+path = "/"
+methods = ["GET", "POST", "DELETE"]
+root = "www"
+index = "index.html"
+directory_listing = false

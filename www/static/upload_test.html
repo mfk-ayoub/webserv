@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Upload Test</title>
+    <style>
+        body { font-family: sans-serif; max-width: 700px; margin: 50px auto; padding: 20px; }
+        .test { margin: 20px 0; padding: 15px; border: 1px solid #ccc; border-radius: 5px; }
+        h2 { margin-top: 0; color: #333; }
+        button { padding: 10px 20px; cursor: pointer; margin: 5px; }
+        textarea { width: 100%; height: 80px; margin: 10px 0; }
+        input[type="text"], input[type="file"] { width: 100%; padding: 8px; margin: 5px 0; box-sizing: border-box; }
+        .note { background: #ffe; padding: 10px; border-left: 3px solid #fc0; margin-bottom: 20px; }
+        .warning { background: #fee; border-left-color: #f00; }
+        .success { background: #efe; border-left-color: #0a0; }
+        #status { padding: 15px; margin: 10px 0; border-radius: 5px; display: none; }
+        .progress { background: #eee; border-radius: 5px; overflow: hidden; height: 20px; margin: 10px 0; }
+        .progress-bar { background: #4CAF50; height: 100%; width: 0%; transition: width 0.3s; }
+        pre { background: #f5f5f5; padding: 10px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>Upload Test Page</h1>
+    
+    <div class="note warning">
+        <strong>Important:</strong> The upload route is <code>/upload</code> (no 's' at the end).<br>
+        Using <code>/uploads</code> will hit the wrong route and return 405 Method Not Allowed.
+    </div>
+
+    <div id="status"></div>
+
+    <div class="test">
+        <h2>Test 1: Upload Any File (Recommended)</h2>
+        <p>Select any file - it will be uploaded as raw binary data (not multipart).</p>
+        <input type="file" id="fileInput">
+        <div>
+            <label>Custom filename (optional):</label>
+            <input type="text" id="customFilename" placeholder="Leave empty to use original filename">
+        </div>
+        <div class="progress" id="progressContainer" style="display:none;">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <button onclick="uploadFile()">Upload File</button>
+        <button onclick="uploadFileChunked()">Upload Large File (Chunked Read)</button>
+    </div>
+
+    <div class="test">
+        <h2>Test 2: Upload Text Content</h2>
+        <label>Filename:</label>
+        <input type="text" id="textFilename" value="mytext.txt" placeholder="filename.txt">
+        <label>Content:</label>
+        <textarea id="textContent">Hello World! This is raw text content.</textarea>
+        <button onclick="uploadText()">Upload Text</button>
+    </div>
+
+    <div class="test">
+        <h2>Test 3: Upload Binary Data</h2>
+        <p>Creates a small binary file with custom bytes.</p>
+        <label>Filename:</label>
+        <input type="text" id="binaryFilename" value="binary.bin">
+        <button onclick="uploadBinary()">Upload 1KB Binary</button>
+        <button onclick="uploadLargeBinary()">Upload 1MB Binary</button>
+    </div>
+
+    <div class="test">
+        <h2>Test 4: Verify Uploaded Files</h2>
+        <label>Check file (enter path after /upload/):</label>
+        <input type="text" id="checkPath" placeholder="mytext.txt">
+        <button onclick="checkFile()">Check File (GET)</button>
+        <button onclick="deleteFile()">Delete File (DELETE)</button>
+        <div id="fileInfo"></div>
+    </div>
+
+    <div class="test">
+        <h2>Test 5: List Upload Directory</h2>
+        <p><a href="/upload/" target="_blank">Open /upload/ directory listing</a></p>
+    </div>
+
+    <script>
+    function showStatus(message, type) {
+        const status = document.getElementById('status');
+        status.style.display = 'block';
+        status.className = type === 'success' ? 'note success' : 
+                          type === 'error' ? 'note warning' : 'note';
+        status.innerHTML = message;
+    }
+
+    function uploadFile() {
+        const fileInput = document.getElementById('fileInput');
+        if (!fileInput.files.length) {
+            showStatus('Please select a file first.', 'error');
+            return;
+        }
+        
+        const file = fileInput.files[0];
+        let filename = document.getElementById('customFilename').value.trim();
+        if (!filename) filename = file.name;
+        
+        // Sanitize filename
+        filename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+        
+        showStatus(`Uploading ${file.name} (${formatSize(file.size)}) as ${filename}...`, 'info');
+        
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/upload/' + encodeURIComponent(filename), true);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        
+        xhr.upload.onprogress = function(e) {
+            if (e.lengthComputable) {
+                const pct = (e.loaded / e.total) * 100;
+                document.getElementById('progressBar').style.width = pct + '%';
+                document.getElementById('progressContainer').style.display = 'block';
+            }
+        };
+        
+        xhr.onload = function() {
+            document.getElementById('progressContainer').style.display = 'none';
+            if (xhr.status === 201) {
+                showStatus(`✓ Upload successful! File: <a href="/upload/${filename}" target="_blank">/upload/${filename}</a>`, 'success');
+            } else if (xhr.status === 409) {
+                showStatus(`✗ File already exists. Delete it first or use a different name.`, 'error');
+            } else {
+                showStatus(`✗ Upload failed: ${xhr.status} ${xhr.statusText}`, 'error');
+            }
+        };
+        
+        xhr.onerror = function() {
+            showStatus('✗ Network error during upload.', 'error');
+        };
+        
+        xhr.send(file);
+    }
+
+    function uploadFileChunked() {
+        const fileInput = document.getElementById('fileInput');
+        if (!fileInput.files.length) {
+            showStatus('Please select a file first.', 'error');
+            return;
+        }
+        
+        const file = fileInput.files[0];
+        let filename = document.getElementById('customFilename').value.trim();
+        if (!filename) filename = file.name;
+        filename = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+        
+        // Read file and upload
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = e.target.result;
+            
+            fetch('/upload/' + encodeURIComponent(filename), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/octet-stream' },
+                body: data
+            })
+            .then(response => {
+                if (response.status === 201) {
+                    showStatus(`✓ Upload successful! File: <a href="/upload/${filename}" target="_blank">/upload/${filename}</a>`, 'success');
+                } else if (response.status === 409) {
+                    showStatus(`✗ File already exists (409).`, 'error');
+                } else {
+                    showStatus(`✗ Upload failed: ${response.status}`, 'error');
+                }
+            })
+            .catch(err => showStatus('✗ Error: ' + err, 'error'));
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function uploadText() {
+        const filename = document.getElementById('textFilename').value.trim() || 'unnamed.txt';
+        const content = document.getElementById('textContent').value;
+        
+        fetch('/upload/' + encodeURIComponent(filename), {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: content
+        })
+        .then(response => {
+            if (response.status === 201) {
+                showStatus(`✓ Text uploaded! <a href="/upload/${filename}" target="_blank">/upload/${filename}</a>`, 'success');
+            } else if (response.status === 409) {
+                showStatus(`✗ File exists. Delete first.`, 'error');
+            } else {
+                showStatus(`✗ Failed: ${response.status}`, 'error');
+            }
+        })
+        .catch(err => showStatus('✗ Error: ' + err, 'error'));
+    }
+
+    function uploadBinary() {
+        uploadBinaryData(1024, document.getElementById('binaryFilename').value);
+    }
+
+    function uploadLargeBinary() {
+        uploadBinaryData(1024 * 1024, 'large_1mb.bin');
+    }
+
+    function uploadBinaryData(size, filename) {
+        const data = new Uint8Array(size);
+        for (let i = 0; i < size; i++) {
+            data[i] = i % 256;
+        }
+        
+        showStatus(`Uploading ${formatSize(size)} binary file...`, 'info');
+        
+        fetch('/upload/' + encodeURIComponent(filename), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: data
+        })
+        .then(response => {
+            if (response.status === 201) {
+                showStatus(`✓ Binary uploaded! <a href="/upload/${filename}" target="_blank">/upload/${filename}</a>`, 'success');
+            } else {
+                showStatus(`✗ Failed: ${response.status}`, 'error');
+            }
+        })
+        .catch(err => showStatus('✗ Error: ' + err, 'error'));
+    }
+
+    function checkFile() {
+        const path = document.getElementById('checkPath').value.trim();
+        if (!path) {
+            document.getElementById('fileInfo').innerHTML = 'Enter a filename';
+            return;
+        }
+        
+        fetch('/upload/' + encodeURIComponent(path))
+        .then(response => {
+            const info = document.getElementById('fileInfo');
+            if (response.ok) {
+                response.text().then(text => {
+                    const preview = text.length > 500 ? text.substring(0, 500) + '...' : text;
+                    info.innerHTML = `<strong>✓ File exists</strong><br>Size: ${response.headers.get('Content-Length') || 'unknown'} bytes<br>Type: ${response.headers.get('Content-Type')}<br><pre>${escapeHtml(preview)}</pre>`;
+                });
+            } else {
+                info.innerHTML = `<strong>✗ ${response.status}</strong> - ${response.statusText}`;
+            }
+        })
+        .catch(err => {
+            document.getElementById('fileInfo').innerHTML = 'Error: ' + err;
+        });
+    }
+
+    function deleteFile() {
+        const path = document.getElementById('checkPath').value.trim();
+        if (!path) return;
+        
+        fetch('/upload/' + encodeURIComponent(path), { method: 'DELETE' })
+        .then(response => {
+            if (response.status === 204 || response.status === 200) {
+                showStatus(`✓ File deleted: ${path}`, 'success');
+            } else {
+                showStatus(`✗ Delete failed: ${response.status}`, 'error');
+            }
+        });
+    }
+
+    function formatSize(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+        return (bytes/(1024*1024)).toFixed(2) + ' MB';
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+    </script>
+</body>
+</html>

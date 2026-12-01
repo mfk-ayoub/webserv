@@ -1,0 +1,9 @@
+# Minimal webserv configuration
+# Usage: ./build/webserv config/minimal.toml
+
+[[server]]
+listen = "127.0.0.1:8080"
+
+[[server.routes]]
+path = "/"
+root = "./www"

@@ -1,0 +1,13 @@
+# Webserv Configuration - Minimal Example
+# Simplest working configuration
+
+max_connections = 50
+
+[[server]]
+listen = ["127.0.0.1:8080"]
+root = "www"
+index = "index.html"
+
+[[server.routes]]
+path = "/"
+methods = ["GET"]

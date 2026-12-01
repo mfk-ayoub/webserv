@@ -1,0 +1,27 @@
+# Webserv Configuration - CGI Example
+# Configuration focused on CGI script execution
+
+max_connections = 100
+
+[[server]]
+listen = ["127.0.0.1:8080"]
+root = "www"
+index = "index.html"
+timeout = 60
+max_body_size = 1048576
+
+# Static content
+[[server.routes]]
+path = "/"
+methods = ["GET"]
+root = "www"
+index = "index.html"
+
+# Python CGI scripts
+[[server.routes]]
+path = "/cgi-bin"
+methods = ["GET", "POST"]
+root = "www/cgi-bin"
+cgi_enabled = true
+cgi_extensions = [".py"]
+max_body_size = 10485760  # 10MB for POST data

@@ -1,0 +1,30 @@
+[server]
+port = 8080
+host = "0.0.0.0"
+root = "test/www"
+max_body_size = 1048576
+timeout = 30
+
+[server.error_pages]
+404 = "/errors/404.html"
+500 = "/errors/500.html"
+
+[[server.routes]]
+path = "/"
+methods = ["GET"]
+root = "test/www"
+index = ["index.html", "index.htm"]
+autoindex = false
+
+[[server.routes]]
+path = "/upload"
+methods = ["POST", "DELETE"]
+upload_dir = "test/uploads"
+max_body_size = 10485760
+
+[[server.routes]]
+path = "/cgi-bin"
+methods = ["GET", "POST"]
+root = "test"
+cgi_extension = ".py"
+cgi_path = "/usr/bin/python3"

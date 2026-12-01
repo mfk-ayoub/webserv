@@ -1,0 +1,75 @@
+# Webserv Configuration - Production Example
+# Complete configuration showcasing all features
+#
+# PATH RESOLUTION SEMANTICS (NGINX root-style):
+#   file_path = root + request_path
+#
+# Examples:
+#   Request: /index.html    Route: /    Root: www  → www/index.html
+#   Request: /cgi-bin/a.py  Route: /cgi-bin  Root: www  → www/cgi-bin/a.py
+#   Request: /upload/f.txt  Route: /upload   upload_dir: /data  → /data/f.txt
+#
+# Note: The full request path (including route prefix) is appended to root.
+# Files must be placed at root/route_path/filename.
+
+# Global settings
+max_connections = 1024
+
+# Server 1: Main website (IPv4 + IPv6)
+[[server]]
+listen = ["0.0.0.0:8080", "[::]:8080"]
+root = "www"
+index = "index.html"
+timeout = 60
+max_body_size = 10485760  # 10MB
+
+# Static files route
+[[server.routes]]
+path = "/"
+methods = ["GET"]
+root = "www"
+index = "index.html"
+directory_listing = false
+
+# Upload route
+[[server.routes]]
+path = "/upload"
+methods = ["POST"]
+upload_dir = "/tmp/uploads"
+max_body_size = 52428800  # 50MB
+
+# CGI route for Python scripts
+[[server.routes]]
+path = "/cgi-bin"
+methods = ["GET", "POST"]
+root = "www/cgi-bin"
+cgi_enabled = true
+cgi_extensions = [".py"]
+
+# API route with DELETE support
+[[server.routes]]
+path = "/api/files"
+methods = ["GET", "POST", "DELETE"]
+root = "www/api/files"
+directory_listing = true
+
+# Redirect old URLs
+[[server.routes]]
+path = "/old"
+redirect_to = "/new"
+redirect_code = 301
+
+# Server 2: Admin panel (localhost only)
+[[server]]
+listen = ["127.0.0.1:8081"]
+root = "www/admin"
+index = "admin.html"
+timeout = 300
+max_body_size = 1048576  # 1MB
+
+[[server.routes]]
+path = "/"
+methods = ["GET", "POST"]
+root = "www/admin"
+index = "admin.html"
+directory_listing = false

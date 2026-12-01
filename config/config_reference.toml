@@ -1,0 +1,273 @@
+# ============================================================================
+# WEBSERV CONFIGURATION REFERENCE
+# ============================================================================
+# This file documents all available configuration options with explanations.
+# Use this as a reference when creating your own configurations.
+#
+# Configuration uses TOML format (subset): https://toml.io
+# ============================================================================
+
+# ============================================================================
+# GLOBAL SETTINGS
+# ============================================================================
+# These settings apply to the entire server.
+
+# Maximum concurrent connections across all server blocks
+# Range: 1-100000, Default: 1024
+max_connections = 1024
+
+# ============================================================================
+# SERVER BLOCKS
+# ============================================================================
+# Each [[server]] block defines a virtual server.
+# Multiple servers can listen on different ports.
+
+[[server]]
+
+# ----------------------------------------------------------------------------
+# LISTEN ADDRESSES
+# ----------------------------------------------------------------------------
+# Array of "address:port" pairs. Server binds to each address.
+# 
+# Examples:
+#   - "127.0.0.1:8080"     → localhost only, port 8080
+#   - "0.0.0.0:80"         → all IPv4 interfaces, port 80
+#   - "[::]:8080"          → all IPv6 interfaces, port 8080
+#   - "192.168.1.100:8080" → specific IP, port 8080
+#
+# IMPORTANT: Port must be available and accessible (may need root for <1024)
+listen = ["127.0.0.1:8080"]
+
+# ----------------------------------------------------------------------------
+# SERVER NAMES (Optional - not used for HTTP/1.0)
+# ----------------------------------------------------------------------------
+# Array of hostnames this server responds to.
+# NOTE: Virtual hosting via Host header is out of scope for HTTP/1.0.
+# This field is for documentation/compatibility purposes only.
+server_names = ["localhost", "example.local"]
+
+# ----------------------------------------------------------------------------
+# SERVER ROOT DIRECTORY
+# ----------------------------------------------------------------------------
+# Base directory for serving files. Can be absolute or relative to CWD.
+# All route roots inherit from this unless explicitly overridden.
+#
+# Examples:
+#   - "www"           → relative to CWD
+#   - "/var/www/html" → absolute path
+root = "www"
+
+# ----------------------------------------------------------------------------
+# DEFAULT INDEX FILE
+# ----------------------------------------------------------------------------
+# File to serve when a directory is requested.
+# Set to empty string "" to disable index file serving.
+index = "index.html"
+
+# ----------------------------------------------------------------------------
+# ERROR PAGES DIRECTORY (Optional)
+# ----------------------------------------------------------------------------
+# Directory containing custom error pages (e.g., 404.html, 500.html)
+# Files should be named: {status_code}.html
+# error_pages = "www/errors"
+
+# ----------------------------------------------------------------------------
+# REQUEST TIMEOUT (seconds)
+# ----------------------------------------------------------------------------
+# Time to wait for a complete request before disconnecting.
+# Range: Must be positive, Default: 30
+timeout = 30
+
+# ----------------------------------------------------------------------------
+# MAXIMUM REQUEST BODY SIZE (bytes)
+# ----------------------------------------------------------------------------
+# Maximum allowed size for request bodies (POST).
+# Requests exceeding this return 413 Payload Too Large.
+# Range: Must be non-negative, Default: 1048576 (1MB)
+#
+# Common values:
+#   - 1048576    = 1MB
+#   - 10485760   = 10MB
+#   - 104857600  = 100MB
+max_body_size = 10485760
+
+# ============================================================================
+# ROUTE BLOCKS
+# ============================================================================
+# Each [[server.routes]] defines URL routing rules.
+# Routes use longest-prefix matching (most specific route wins).
+# Routes are matched in order of specificity, not definition order.
+
+# ----------------------------------------------------------------------------
+# ROUTE 1: STATIC FILES (Default Handler)
+# ----------------------------------------------------------------------------
+# Serves files from filesystem. Handles GET and DELETE methods.
+[[server.routes]]
+
+# URL path prefix to match
+# Examples:
+#   - "/"        → matches everything (fallback route)
+#   - "/static"  → matches /static, /static/file.txt, /static/dir/
+#   - "/api"     → matches /api, /api/users, /api/v1/data
+path = "/"
+
+# Allowed HTTP methods for this route
+# Possible values: "GET", "POST", "DELETE"
+# Empty array = all methods allowed
+methods = ["GET"]
+
+# Root directory for this route (overrides server root)
+root = "www"
+
+# Index file for directories (overrides server index)
+index = "index.html"
+
+# Enable/disable directory listing when index file not found
+# true  = show directory contents as HTML
+# false = return 403 Forbidden (default)
+# Alias: directory_listing (same effect)
+autoindex = false
+
+# Route-specific maximum body size (overrides server max_body_size)
+max_body_size = 1048576
+
+# ----------------------------------------------------------------------------
+# ROUTE 2: FILE UPLOADS (Upload Handler)
+# ----------------------------------------------------------------------------
+# Handles file uploads via POST requests.
+# GET requests to this route still use static handler.
+[[server.routes]]
+path = "/upload"
+methods = ["POST", "GET", "DELETE"]
+root = "www/uploads"
+
+# Upload directory - WHERE uploaded files are stored
+# IMPORTANT: This is independent of 'root'!
+#
+# Three configurations possible:
+# 
+# 1. UNIQUE ABSOLUTE PATH (Recommended for security)
+#    upload_dir = "/var/uploads"
+#    Files stored outside webroot, NOT directly web-accessible
+#    Existence ≠ Accessibility
+#
+# 2. OVERLAPPING PATH (Use with caution)
+#    upload_dir = "www/uploads"
+#    Files stored under webroot, immediately web-accessible
+#    Security risk: uploaded scripts could be executed
+#
+# 3. RELATIVE PATH
+#    upload_dir = "uploads"
+#    Relative to CWD (current working directory), NOT to root
+upload_dir = "/tmp/webserv_uploads"
+
+# Maximum upload size (important for large files)
+max_body_size = 52428800  # 50MB
+
+# ----------------------------------------------------------------------------
+# ROUTE 3: CGI SCRIPTS (CGI Handler)
+# ----------------------------------------------------------------------------
+# Executes scripts via CGI protocol.
+# Script receives request via environment variables and stdin.
+[[server.routes]]
+path = "/cgi-bin"
+methods = ["GET", "POST"]
+
+# Directory containing CGI scripts
+root = "www/cgi-bin"
+
+# Enable CGI execution for this route
+# When true, files with matching extensions are executed, not served
+cgi_enabled = true
+
+# Path to CGI interpreter/handler
+# Examples:
+#   - "/usr/bin/python3"  → Python scripts
+#   - "/usr/bin/php-cgi"  → PHP scripts
+#   - "/usr/bin/perl"     → Perl scripts
+#   - ""                  → script is directly executable
+cgi_path = "/usr/bin/python3"
+
+# File extensions that trigger CGI execution
+# Only files with these extensions are executed; others return 403
+cgi_extensions = [".py", ".cgi"]
+
+# Alternative: specify a single script to always execute
+# cgi_script = "app.py"
+
+# ----------------------------------------------------------------------------
+# ROUTE 4: HTTP REDIRECTS (Redirect Handler)
+# ----------------------------------------------------------------------------
+# Returns redirect responses without serving files.
+[[server.routes]]
+path = "/old-page"
+methods = ["GET"]
+
+# Two syntax options:
+#
+# Option 1: Separate fields
+# redirect_to = "/new-page"
+# redirect_code = 301
+#
+# Option 2: Combined "return" syntax (NGINX-style)
+# return = "CODE URL"
+# Common codes: 301 (permanent), 302 (temporary), 307 (temporary, preserve method)
+return = "301 /new-page"
+
+# Note: root is still required but not used for redirects
+root = "www"
+
+# ----------------------------------------------------------------------------
+# ROUTE 5: API WITH ALL METHODS
+# ----------------------------------------------------------------------------
+# Example showing route with full REST support.
+[[server.routes]]
+path = "/api"
+methods = ["GET", "POST", "DELETE"]
+root = "www/api"
+autoindex = true  # List API files
+
+# ============================================================================
+# SECOND SERVER BLOCK (Multi-port Example)
+# ============================================================================
+# Servers can listen on different ports with different configurations.
+
+[[server]]
+listen = ["127.0.0.1:8081"]
+server_names = ["admin.local"]
+root = "www/admin"
+index = "index.html"
+timeout = 60
+max_body_size = 1048576
+
+[[server.routes]]
+path = "/"
+methods = ["GET", "POST"]
+root = "www/admin"
+
+# ============================================================================
+# CONFIGURATION BEST PRACTICES
+# ============================================================================
+#
+# 1. SECURITY
+#    - Use unique absolute paths for upload_dir (outside webroot)
+#    - Limit methods to what's needed (avoid DELETE unless required)
+#    - Set reasonable max_body_size limits
+#    - Be careful with autoindex (exposes directory structure)
+#
+# 2. ROUTE ORDERING
+#    - More specific routes should have longer path prefixes
+#    - Route "/api/users" will match before "/" due to longest-prefix
+#    - Always include a fallback "/" route
+#
+# 3. CGI SECURITY
+#    - Only enable CGI for specific directories
+#    - Limit cgi_extensions to known-safe extensions
+#    - Never put upload_dir in a CGI-enabled directory
+#
+# 4. PERFORMANCE
+#    - Set timeout appropriate for your use case
+#    - Larger max_connections for high-traffic servers
+#    - Consider separate servers for static vs dynamic content
+#
+# ============================================================================
